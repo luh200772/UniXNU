@@ -115,7 +115,20 @@ jobs:
           GROW_GIB: ${{ inputs.grow_gib }}
           SKIP_SETUP: ${{ inputs.skip_setup }}
         run: |
-          NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost python3 -m unittest discover -s scripts/unixnu -p 'test_*.py' -v -k 'not BootTemplate'
+          NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost python3 - <<'PY'
+          import unittest
+          loader = unittest.TestLoader()
+          suite = loader.discover('scripts/unixnu', pattern='test_*.py')
+          def flat(items):
+              for item in items:
+                  if isinstance(item, unittest.TestSuite):
+                      yield from flat(item)
+                  else:
+                      yield item
+          tests = [t for t in flat(suite) if 'test_boot_template' not in t.id()]
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(tests))
+          raise SystemExit(0 if result.wasSuccessful() else 1)
+          PY
           for suite in tests/build tests/macos tests/terminal; do
             if [ -d "$suite" ]; then
               NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost python3 -m unittest discover -s "$suite" -p 'test_*.py' -v
